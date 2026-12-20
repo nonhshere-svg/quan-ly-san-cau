@@ -5,6 +5,7 @@ import os
 import cv2
 from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory
 
+from . import chandoan
 from .cauhinh import DATA_DIR, OBJECT_CLASSES, slugify
 
 
@@ -123,6 +124,17 @@ def create_app(config, manager, db):
     def stats():
         day = request.args.get("ngay") or None
         return jsonify(hourly=db.crossing_hourly(day), alerts=db.recent_alerts())
+
+    @app.post("/api/kiemtra")
+    @auth
+    def check_source():
+        source = (request.get_json(force=True).get("source") or "").strip()
+        return jsonify(chandoan.diagnose(source))
+
+    @app.post("/api/quet")
+    @auth
+    def scan_network():
+        return jsonify(chandoan.scan())
 
     @app.get("/anh/<path:path>")
     @auth

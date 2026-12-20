@@ -75,6 +75,11 @@
         <button class="b p" onclick="saveCamera()">Lưu camera</button>
         <button class="b" onclick="clearCamForm()">Mới</button>
       </div>
+      <div class="row">
+        <button class="b" onclick="checkSource()">🩺 Kiểm tra kết nối</button>
+        <button class="b" onclick="scanNet()">🔍 Tìm camera trong mạng</button>
+      </div>
+      <div id="diag"></div>
       <p class="muted">EZVIZ: <code>rtsp://admin:<b>MÃ_XÁC_MINH</b>@<b>IP_CAMERA</b>:554/h264/ch1/main/av_stream</code> — mã xác minh 6 chữ in hoa dưới đáy camera.
         Camera đếm xe nên để 5 khung/giây, camera khác 2 là đủ.</p>
     </div>
@@ -220,6 +225,34 @@ async function saveCamera(){
   } catch(e){ alert(e.message); }
 }
 async function delCam(id){ if(!confirm("Xoá camera này?")) return; await api("/api/cameras/"+id,{method:"DELETE"}); await loadConfig(); }
+
+// ---------- chẩn đoán ----------
+async function checkSource(){
+  const src = $("#camSource").value.trim();
+  if (!src) { alert("Nhập địa chỉ RTSP trước (hoặc bấm Sửa ở camera cần kiểm tra)"); return; }
+  $("#diag").innerHTML = `<p class="hint">Đang kiểm tra… (tối đa 15 giây)</p>`;
+  try {
+    const r = await api("/api/kiemtra",{method:"POST",body:JSON.stringify({source:src})});
+    $("#diag").innerHTML = `<div class="hint">${r.steps.map(s=>`<div>${s.ok?"✅":"❌"} ${esc(s.text)}</div>`).join("")}</div>`;
+  } catch(e){ $("#diag").innerHTML = `<p class="hint">Lỗi: ${esc(e.message)}</p>`; }
+}
+async function scanNet(){
+  $("#diag").innerHTML = `<p class="hint">Đang quét mạng tìm camera… (khoảng 10 giây)</p>`;
+  try {
+    const r = await api("/api/quet",{method:"POST"});
+    const rows = r.cameras.map(c=>`<div class="row">📷 <b>${esc(c.ip)}</b> <span class="muted">${esc(c.server)}</span>
+      <button class="b" onclick="useIp('${esc(c.ip)}')">Dùng IP này</button></div>`).join("");
+    $("#diag").innerHTML = `<div class="hint">Máy tính này: ${esc(r.my_ips.join(", ")||"?")}<br>` +
+      (rows || "Không tìm thấy camera nào mở RTSP trong mạng này. Kiểm tra PC có cắm chung modem/wifi với camera không, và camera đã bật RTSP chưa.") + `</div>`;
+  } catch(e){ $("#diag").innerHTML = `<p class="hint">Lỗi: ${esc(e.message)}</p>`; }
+}
+function useIp(ip){
+  const cur = $("#camSource").value.trim();
+  const m = cur.match(/^rtsp:\/\/([^@]*)@[^:/]+(.*)$/);
+  $("#camSource").value = m ? `rtsp://${m[1]}@${ip}${m[2]}` : `rtsp://admin:MAXACMINH@${ip}:554/h264/ch1/main/av_stream`;
+  $("#camSource").focus();
+  toast("Đã điền IP – nhớ thay MAXACMINH bằng mã xác minh dưới đáy camera");
+}
 
 // ---------- trình vẽ ----------
 const cv = $("#cv"), ctx = cv.getContext("2d");
