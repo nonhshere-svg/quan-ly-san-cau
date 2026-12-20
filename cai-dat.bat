@@ -5,6 +5,10 @@ echo ============================================
 echo   CAI DAT PHAN MEM GIAM SAT SAN CAU
 echo ============================================
 
+REM Phai giai nen truoc, khong chay thang trong file ZIP
+if not exist "%~dp0requirements.txt" goto chuagiainen
+echo "%~dp0" | find /i "\Temp\" >nul && goto chuagiainen
+
 REM Tim Python THAT (bo qua loi tat gia "python" cua Microsoft Store)
 set PY=
 py -3 -c "import sys" >nul 2>nul && set "PY=py -3"
@@ -51,4 +55,15 @@ exit /b
 :loi
 echo.
 echo *** CO LOI KHI CAI DAT. Chup man hinh nay gui lai de duoc ho tro. ***
+pause
+exit /b
+
+:chuagiainen
+echo.
+echo *** BAN DANG CHAY TU BEN TRONG FILE ZIP ***
+echo Hay lam nhu sau:
+echo   1. Dong cua so nay.
+echo   2. Chuot phai vao file ZIP, chon "Extract All..." (Giai nen tat ca).
+echo   3. Giai nen vao thu muc ngan, vi du C:\gs
+echo   4. Mo thu muc vua giai nen va chay cai-dat.bat o trong do.
 pause
