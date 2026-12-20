@@ -240,10 +240,16 @@ async function scanNet(){
   $("#diag").innerHTML = `<p class="hint">Đang quét mạng tìm camera… (khoảng 10 giây)</p>`;
   try {
     const r = await api("/api/quet",{method:"POST"});
-    const rows = r.cameras.map(c=>`<div class="row">📷 <b>${esc(c.ip)}</b> <span class="muted">${esc(c.server)}</span>
-      <button class="b" onclick="useIp('${esc(c.ip)}')">Dùng IP này</button></div>`).join("");
-    $("#diag").innerHTML = `<div class="hint">Máy tính này: ${esc(r.my_ips.join(", ")||"?")}<br>` +
-      (rows || "Không tìm thấy camera nào mở RTSP trong mạng này. Kiểm tra PC có cắm chung modem/wifi với camera không, và camera đã bật RTSP chưa.") + `</div>`;
+    const cams = r.devices.filter(d=>d.likely_camera || d.rtsp), others = r.devices.filter(d=>!(d.likely_camera || d.rtsp));
+    const row = d => `<tr><td><b>${esc(d.ip)}</b></td><td class="muted">${esc(d.mac||"")}</td>
+      <td>${d.rtsp ? "✅ RTSP mở" : (d.likely_camera ? "⚠️ Có vẻ là camera EZVIZ/Hikvision nhưng RTSP đang TẮT" : "")}</td>
+      <td class="muted">cổng: ${esc(d.ports.join(", ")||"-")}</td>
+      <td>${d.rtsp||d.likely_camera ? `<button class="b" onclick="useIp('${esc(d.ip)}')">Dùng IP này</button>`:""}</td></tr>`;
+    $("#diag").innerHTML = `<div class="hint">Máy tính này: <b>${esc(r.my_ips.join(", ")||"?")}</b> — tìm thấy ${r.devices.length} thiết bị trong mạng.<br>` +
+      (cams.length ? `<b>Có thể là camera:</b><table>${cams.map(row).join("")}</table>`
+                   : "<b>Không thấy thiết bị nào giống camera EZVIZ/Hikvision.</b> Có thể camera ở mạng khác (modem/wifi khác, đầu ghi) hoặc đã tắt mọi cổng.") +
+      (others.length ? `<details style="margin-top:8px"><summary>Các thiết bị khác (${others.length})</summary><table>${others.map(row).join("")}</table></details>` : "") +
+      `</div>`;
   } catch(e){ $("#diag").innerHTML = `<p class="hint">Lỗi: ${esc(e.message)}</p>`; }
 }
 function useIp(ip){
