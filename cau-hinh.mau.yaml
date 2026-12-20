@@ -1,0 +1,30 @@
+# File mẫu. Lần chạy đầu, phần mềm tự chép thành cau-hinh.yaml
+# Nên chỉnh mọi thứ trên trang web http://127.0.0.1:8080 thay vì sửa tay file này.
+
+telegram:
+  token: ""        # lấy từ @BotFather
+  chat_ids: []     # mã chat nhận cảnh báo; nhắn /start cho bot để biết mã
+
+ai:
+  model: yolov8n.pt   # mô hình nhỏ, chạy tốt trên CPU
+  confidence: 0.4     # độ tin cậy tối thiểu (0.1–0.9)
+  imgsz: 640          # 480 cho máy yếu, 960 khi người ở xa
+  fps: 2              # số khung hình phân tích mỗi giây (mặc định)
+
+web:
+  host: 127.0.0.1     # 0.0.0.0 để mở từ điện thoại cùng wifi (nhớ đặt password)
+  port: 8080
+  password: ""        # mật khẩu trang web (tên đăng nhập gõ gì cũng được)
+
+cameras: []
+# Ví dụ:
+# cameras:
+#   - id: cong
+#     name: Cổng xe
+#     source: rtsp://admin:MAXACMINH@192.168.1.25:554/h264/ch1/main/av_stream
+#     fps: 5
+#     zones: []
+#     lines:
+#       - name: Cổng chính
+#         points: [[0.1, 0.6], [0.9, 0.6]]   # toạ độ theo tỉ lệ khung hình (0–1)
+#         objects: [xe_may]

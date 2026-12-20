@@ -1,0 +1,8 @@
+# Cấu hình thật chứa mật khẩu camera và token Telegram – KHÔNG đưa lên GitHub
+cau-hinh.yaml
+cau-hinh.yaml.tmp
+du-lieu/
+.venv/
+__pycache__/
+*.pt
+*.pyc

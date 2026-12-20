@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Giám sát sân cầu</title>
+<style>
+  :root { --bg:#f4f6f8; --card:#fff; --line:#dde2e8; --text:#1d2733; --muted:#66727f; --accent:#0a7d5a; --danger:#c0392b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { background:#12332a; color:#fff; padding:12px 20px; display:flex; gap:20px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  nav button { background:none; border:0; color:#cfe; font-size:15px; padding:6px 10px; cursor:pointer; border-radius:6px; }
+  nav button.on { background:#ffffff22; color:#fff; }
+  main { padding:20px; max-width:1300px; margin:auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(380px,1fr)); gap:16px; }
+  .cam img { width:100%; border-radius:6px; background:#000; aspect-ratio:16/9; object-fit:contain; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  label { color:var(--muted); font-size:13px; }
+  input[type=text],input[type=number],input[type=password],input[type=time],select { padding:7px 9px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+  input.wide { width:100%; }
+  button.b { padding:7px 14px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer; font:inherit; }
+  button.p { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.d { color:var(--danger); }
+  .pill { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; }
+  .ok { background:#d8f3e6; color:#0a6b4c; } .bad { background:#fbe0dd; color:#a5281b; }
+  .stat { font-size:28px; font-weight:600; }
+  .muted { color:var(--muted); font-size:13px; }
+  #editor { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:16px; }
+  @media (max-width:900px) { #editor { grid-template-columns:1fr; } }
+  #canvasWrap { position:relative; }
+  #cv { width:100%; border-radius:6px; background:#111; cursor:crosshair; display:block; }
+  .item { border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:10px; }
+  .item.sel { border-color:var(--accent); box-shadow:0 0 0 2px #0a7d5a33; }
+  .bars { display:flex; align-items:flex-end; gap:3px; height:160px; border-bottom:1px solid var(--line); }
+  .bars div { flex:1; display:flex; flex-direction:column; justify-content:flex-end; gap:1px; }
+  .bars span { display:block; } .in { background:#0a7d5a; } .out { background:#e0a030; }
+  table { width:100%; border-collapse:collapse; } td,th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-size:14px; }
+  .hint { background:#fff8e1; border:1px solid #f0dc9b; padding:10px 12px; border-radius:8px; font-size:14px; }
+  .hidden { display:none !important; }
+  #toast { position:fixed; bottom:20px; right:20px; background:#12332a; color:#fff; padding:10px 16px; border-radius:8px; opacity:0; transition:.3s; }
+  #toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📹 Giám sát sân cầu</h1>
+  <nav>
+    <button data-tab="tongquan" class="on">Tổng quan</button>
+    <button data-tab="camera">Camera &amp; vùng</button>
+    <button data-tab="thongke">Thống kê</button>
+    <button data-tab="caidat">Cài đặt</button>
+  </nav>
+</header>
+<main>
+  <!-- TỔNG QUAN -->
+  <section id="tab-tongquan">
+    <div class="grid" id="counters"></div>
+    <div class="grid" id="liveGrid" style="margin-top:16px"></div>
+    <p class="muted" id="emptyHint"></p>
+  </section>
+
+  <!-- CAMERA -->
+  <section id="tab-camera" class="hidden">
+    <div class="card">
+      <h3 style="margin-top:0">Danh sách camera</h3>
+      <table id="camTable"></table>
+      <h4>Thêm / sửa camera</h4>
+      <div class="row">
+        <input type="hidden" id="camId">
+        <input type="text" id="camName" placeholder="Tên (VD: Cổng xe)">
+        <input type="text" id="camSource" placeholder="rtsp://admin:MAXACMINH@192.168.1.25:554/h264/ch1/main/av_stream" style="flex:1;min-width:320px">
+        <input type="number" id="camFps" placeholder="Khung/giây" style="width:110px" min="1" max="15">
+        <button class="b p" onclick="saveCamera()">Lưu camera</button>
+        <button class="b" onclick="clearCamForm()">Mới</button>
+      </div>
+      <p class="muted">EZVIZ: <code>rtsp://admin:<b>MÃ_XÁC_MINH</b>@<b>IP_CAMERA</b>:554/h264/ch1/main/av_stream</code> — mã xác minh 6 chữ in hoa dưới đáy camera.
+        Camera đếm xe nên để 5 khung/giây, camera khác 2 là đủ.</p>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <b>Vẽ vùng &amp; vạch cho camera:</b>
+        <select id="edCam" onchange="loadEditor()"></select>
+        <button class="b" onclick="loadEditor()">Chụp lại hình</button>
+      </div>
+      <div class="row">
+        <button class="b" id="btnZone" onclick="startDraw('zone')">＋ Vẽ vùng giám sát</button>
+        <button class="b" id="btnLine" onclick="startDraw('line')">＋ Kẻ vạch đếm xe</button>
+        <button class="b" onclick="addFullZone()">＋ Vùng toàn khung hình</button>
+        <button class="b hidden" id="btnFinish" onclick="finishZone()">✓ Xong vùng</button>
+        <button class="b hidden" id="btnCancel" onclick="cancelDraw()">Huỷ</button>
+        <span class="muted" id="drawHint"></span>
+      </div>
+      <div id="editor">
+        <div id="canvasWrap"><canvas id="cv" width="1280" height="720"></canvas></div>
+        <div>
+          <div id="itemList"></div>
+          <button class="b p" style="width:100%" onclick="saveGeometry()">💾 Lưu vùng &amp; vạch</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- THỐNG KÊ -->
+  <section id="tab-thongke" class="hidden">
+    <div class="card">
+      <div class="row"><b>Xe qua vạch theo giờ</b> <input type="date" id="statDay" onchange="loadStats()">
+        <span class="pill ok">■ vào</span><span class="pill" style="background:#fdf0d5;color:#8a5a00">■ ra</span></div>
+      <div class="bars" id="bars"></div>
+      <div class="row muted" style="justify-content:space-between"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>
+      <p id="dayTotal"></p>
+    </div>
+    <div class="card">
+      <b>Cảnh báo gần đây</b>
+      <table id="alertTable"></table>
+    </div>
+  </section>
+
+  <!-- CÀI ĐẶT -->
+  <section id="tab-caidat" class="hidden">
+    <div class="card">
+      <h3 style="margin-top:0">Telegram</h3>
+      <div class="hint">
+        1. Trong Telegram, nhắn cho <b>@BotFather</b> → gõ <code>/newbot</code> → đặt tên → nhận <b>token</b>, dán vào ô dưới, bấm Lưu.<br>
+        2. Mở bot vừa tạo, bấm <b>Start</b> → bot trả về <b>mã chat</b> của bạn → dán vào ô "Mã chat", bấm Lưu.<br>
+        3. Muốn báo vào nhóm: thêm bot vào nhóm, gõ <code>/id</code> trong nhóm để lấy mã nhóm.
+      </div>
+      <div class="row"><label style="width:90px">Token bot</label><input type="password" id="tgToken" style="flex:1" autocomplete="off"></div>
+      <div class="row"><label style="width:90px">Mã chat</label><input type="text" id="tgIds" style="flex:1" placeholder="VD: 123456789, -100987654321"></div>
+      <h3>AI</h3>
+      <div class="row">
+        <label>Độ tin cậy tối thiểu</label><input type="number" id="aiConf" step="0.05" min="0.1" max="0.9" style="width:90px">
+        <label>Khung/giây mặc định</label><input type="number" id="aiFps" min="1" max="15" style="width:80px">
+        <label>Kích thước ảnh AI</label>
+        <select id="aiImgsz"><option>480</option><option>640</option><option>960</option></select>
+      </div>
+      <p class="muted">Ảnh AI 640 là cân bằng. Máy yếu chọn 480. Camera nhìn xa, người nhỏ thì chọn 960 (chậm hơn).</p>
+      <button class="b p" onclick="saveSettings()">Lưu cài đặt</button>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const OBJ = {nguoi:"Người", xe_may:"Xe máy", o_to:"Ô tô", xe_dap:"Xe đạp"};
+let CFG = null, ED = {cam:null, zones:[], lines:[], img:null, mode:null, pts:[], sel:null};
+
+function toast(t){ const e=$("#toast"); e.textContent=t; e.classList.add("show"); setTimeout(()=>e.classList.remove("show"),2500); }
+async function api(url, opt={}) {
+  const r = await fetch(url, {headers:{"Content-Type":"application/json"}, ...opt});
+  if (!r.ok) throw new Error(await r.text());
+  return r.headers.get("content-type")?.includes("json") ? r.json() : r;
+}
+function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+// ---------- tabs ----------
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x===b));
+  document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "tab-"+b.dataset.tab));
+  if (b.dataset.tab==="thongke") loadStats();
+  if (b.dataset.tab==="camera" && !ED.cam) loadEditor();
+});
+
+async function loadConfig() {
+  CFG = await api("/api/config");
+  // bảng camera
+  $("#camTable").innerHTML = "<tr><th>Tên</th><th>Mã</th><th>Khung/giây</th><th></th></tr>" +
+    CFG.cameras.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.id)}</td><td>${esc(c.fps || "mặc định")}</td>
+      <td><button class="b" onclick="editCam('${esc(c.id)}')">Sửa</button>
+      <button class="b d" onclick="delCam('${esc(c.id)}')">Xoá</button></td></tr>`).join("");
+  const sel = $("#edCam"), cur = sel.value;
+  sel.innerHTML = CFG.cameras.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+  if (cur) sel.value = cur;
+  // cài đặt
+  $("#tgToken").value = CFG.telegram.token || "";
+  $("#tgIds").value = (CFG.telegram.chat_ids || []).join(", ");
+  $("#aiConf").value = CFG.ai.confidence; $("#aiFps").value = CFG.ai.fps; $("#aiImgsz").value = CFG.ai.imgsz;
+  $("#emptyHint").textContent = CFG.cameras.length ? "" : "Chưa có camera. Vào mục \"Camera & vùng\" để thêm.";
+  buildLive();
+}
+
+// ---------- tổng quan ----------
+function buildLive() {
+  $("#liveGrid").innerHTML = CFG.cameras.map(c => `
+    <div class="card cam"><div class="row" style="justify-content:space-between">
+      <b>${esc(c.name)}</b><span id="st-${esc(c.id)}" class="pill">…</span></div>
+      <img id="img-${esc(c.id)}" alt="">
+      <div class="muted" id="zn-${esc(c.id)}"></div></div>`).join("");
+}
+async function refreshLive() {
+  if ($("#tab-tongquan").classList.contains("hidden") || !CFG) return;
+  try {
+    const s = await api("/api/status");
+    for (const c of s.cameras) {
+      const st = $("#st-"+c.id); if (!st) continue;
+      st.className = "pill " + (c.online ? "ok" : "bad");
+      st.textContent = !c.online ? "Mất hình" : (c.ai_ready ? "Đang giám sát" : "Đang nạp AI…");
+      $("#zn-"+c.id).textContent = Object.entries(c.zones).map(([z,n]) => `${z}: ${n}`).join(" · ") + (c.error ? " ⚠ "+c.error : "");
+      if (c.online) $("#img-"+c.id).src = `/api/cameras/${c.id}/snapshot.jpg?ve=1&t=${Date.now()}`;
+    }
+    const names = Object.fromEntries(CFG.cameras.map(c=>[c.id,c.name]));
+    const people = s.cameras.reduce((a,c)=>a+Object.values(c.zones).reduce((x,y)=>x+y,0),0);
+    $("#counters").innerHTML = `<div class="card"><div class="muted">Người trong các vùng</div><div class="stat">${people}</div></div>` +
+      s.lines.map(l => `<div class="card"><div class="muted">${esc(names[l.camera]||l.camera)} – ${esc(l.line)} (hôm nay)</div>
+      <div class="stat">↘ ${l.vao} vào · ↗ ${l.ra} ra</div><div class="muted">Còn trong bãi: ${Math.max(l.vao-l.ra,0)}</div></div>`).join("");
+  } catch(e) {}
+}
+setInterval(refreshLive, 2000);
+
+// ---------- camera ----------
+function editCam(id){ const c=CFG.cameras.find(x=>x.id===id); $("#camId").value=c.id; $("#camName").value=c.name; $("#camSource").value=c.source; $("#camFps").value=c.fps||""; }
+function clearCamForm(){ ["#camId","#camName","#camSource","#camFps"].forEach(s=>$(s).value=""); }
+async function saveCamera(){
+  try {
+    await api("/api/cameras",{method:"POST",body:JSON.stringify({id:$("#camId").value||undefined,name:$("#camName").value,source:$("#camSource").value,fps:Number($("#camFps").value)||null})});
+    clearCamForm(); await loadConfig(); toast("Đã lưu camera");
+  } catch(e){ alert(e.message); }
+}
+async function delCam(id){ if(!confirm("Xoá camera này?")) return; await api("/api/cameras/"+id,{method:"DELETE"}); await loadConfig(); }
+
+// ---------- trình vẽ ----------
+const cv = $("#cv"), ctx = cv.getContext("2d");
+async function loadEditor() {
+  const id = $("#edCam").value; if (!id) return;
+  const cam = CFG.cameras.find(c=>c.id===id);
+  ED = {cam:id, zones:structuredClone(cam.zones), lines:structuredClone(cam.lines), img:null, mode:null, pts:[], sel:null};
+  const img = new Image();
+  img.onload = () => { ED.img = img; cv.width = img.naturalWidth; cv.height = img.naturalHeight; draw(); };
+  img.onerror = () => { ED.img = null; cv.width=1280; cv.height=720; draw("Chưa có hình từ camera – kiểm tra địa chỉ RTSP"); };
+  img.src = `/api/cameras/${id}/snapshot.jpg?t=${Date.now()}`;
+  renderItems(); draw();
+}
+function P(p){ return [p[0]*cv.width, p[1]*cv.height]; }
+function draw(msg) {
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if (ED.img) ctx.drawImage(ED.img,0,0); else { ctx.fillStyle="#222"; ctx.fillRect(0,0,cv.width,cv.height); }
+  if (msg) { ctx.fillStyle="#fff"; ctx.font="28px sans-serif"; ctx.fillText(msg,30,60); }
+  const lw = Math.max(2, cv.width/400), fs = Math.max(16, cv.width/50);
+  ctx.font = `bold ${fs}px sans-serif`;
+  ED.zones.forEach((z,i) => {
+    const sel = ED.sel==="z"+i;
+    ctx.beginPath(); z.points.forEach((p,k)=>{ const [x,y]=P(p); k?ctx.lineTo(x,y):ctx.moveTo(x,y); }); ctx.closePath();
+    ctx.fillStyle = sel ? "rgba(255,80,80,.30)" : "rgba(0,180,255,.18)"; ctx.fill();
+    ctx.lineWidth=lw; ctx.strokeStyle = sel ? "#ff5050" : "#00b4ff"; ctx.stroke();
+    const [x,y]=P(z.points[0]); ctx.fillStyle="#fff"; ctx.fillText(z.name, x+6, y+fs+4);
+  });
+  ED.lines.forEach((l,i) => {
+    const [ax,ay]=P(l.points[0]), [bx,by]=P(l.points[1]); const sel = ED.sel==="l"+i;
+    ctx.lineWidth=lw*1.6; ctx.strokeStyle = sel ? "#ff5050" : "#ffe000";
+    ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke();
+    // mũi tên chiều "vào"
+    const mx=(ax+bx)/2, my=(ay+by)/2, dx=bx-ax, dy=by-ay, n=Math.hypot(dx,dy)||1, L=cv.width/18;
+    const tx=mx-dy/n*L, ty=my+dx/n*L;
+    ctx.beginPath(); ctx.moveTo(mx,my); ctx.lineTo(tx,ty); ctx.stroke();
+    const ang=Math.atan2(ty-my,tx-mx), h=L/3;
+    ctx.beginPath(); ctx.moveTo(tx,ty); ctx.lineTo(tx-h*Math.cos(ang-.5),ty-h*Math.sin(ang-.5));
+    ctx.moveTo(tx,ty); ctx.lineTo(tx-h*Math.cos(ang+.5),ty-h*Math.sin(ang+.5)); ctx.stroke();
+    ctx.fillStyle="#ffe000"; ctx.fillText(l.name+" (mũi tên = VÀO)", Math.min(ax,bx), Math.min(ay,by)-8);
+  });
+  if (ED.pts.length) {
+    ctx.strokeStyle="#ff0"; ctx.lineWidth=lw; ctx.beginPath();
+    ED.pts.forEach((p,k)=>{ const [x,y]=P(p); k?ctx.lineTo(x,y):ctx.moveTo(x,y); }); ctx.stroke();
+    ED.pts.forEach(p=>{ const [x,y]=P(p); ctx.fillStyle="#ff0"; ctx.beginPath(); ctx.arc(x,y,lw*2.5,0,7); ctx.fill(); });
+  }
+}
+function setDrawUI(){
+  const on = !!ED.mode;
+  $("#btnFinish").classList.toggle("hidden", ED.mode!=="zone");
+  $("#btnCancel").classList.toggle("hidden", !on);
+  $("#drawHint").textContent = ED.mode==="zone" ? "Bấm lần lượt các góc của vùng trên hình, xong bấm “✓ Xong vùng” (hoặc nhấp đúp)."
+    : ED.mode==="line" ? "Bấm 2 điểm để kẻ vạch ngang lối xe đi qua." : "";
+}
+function startDraw(m){ ED.mode=m; ED.pts=[]; setDrawUI(); }
+function cancelDraw(){ ED.mode=null; ED.pts=[]; setDrawUI(); draw(); }
+function round(v){ return Math.round(Math.min(Math.max(v,0),1)*1000)/1000; }
+cv.addEventListener("click", e => {
+  if (!ED.mode) return;
+  const r = cv.getBoundingClientRect();
+  ED.pts.push([round((e.clientX-r.left)/r.width), round((e.clientY-r.top)/r.height)]);
+  if (ED.mode==="line" && ED.pts.length===2) {
+    ED.lines.push({name:"Vạch "+(ED.lines.length+1), points:ED.pts, objects:["xe_may"]});
+    ED.sel="l"+(ED.lines.length-1); cancelDraw(); renderItems(); return;
+  }
+  draw();
+});
+cv.addEventListener("dblclick", () => { if (ED.mode==="zone") finishZone(); });
+function finishZone(){
+  if (ED.pts.length < 3) { toast("Vùng cần ít nhất 3 điểm"); return; }
+  ED.zones.push({name:"Vùng "+(ED.zones.length+1), points:ED.pts, objects:["nguoi"], alert:true, cooldown:300, schedule:{from:"",to:""}});
+  ED.sel="z"+(ED.zones.length-1); cancelDraw(); renderItems();
+}
+function addFullZone(){
+  ED.zones.push({name:"Toàn khung", points:[[0,0],[1,0],[1,1],[0,1]], objects:["nguoi"], alert:true, cooldown:300, schedule:{from:"",to:""}});
+  ED.sel="z"+(ED.zones.length-1); renderItems(); draw();
+}
+function objChecks(kind,i,list){
+  return Object.entries(OBJ).map(([k,v]) => `<label><input type="checkbox" ${list.includes(k)?"checked":""}
+    onchange="toggleObj('${kind}',${i},'${k}',this.checked)"> ${v}</label>`).join(" ");
+}
+function toggleObj(kind,i,k,on){ const it=(kind==="z"?ED.zones:ED.lines)[i]; it.objects=it.objects.filter(x=>x!==k); if(on) it.objects.push(k); }
+function renderItems(){
+  const z = ED.zones.map((z,i)=>`<div class="item ${ED.sel==="z"+i?"sel":""}" onclick="ED.sel='z${i}';draw()">
+    <div class="row"><b>▢</b><input type="text" value="${esc(z.name)}" oninput="ED.zones[${i}].name=this.value;draw()" style="flex:1">
+      <button class="b d" onclick="ED.zones.splice(${i},1);ED.sel=null;renderItems()">Xoá</button></div>
+    <div class="row">${objChecks("z",i,z.objects)}</div>
+    <div class="row"><label><input type="checkbox" ${z.alert?"checked":""} onchange="ED.zones[${i}].alert=this.checked"> Báo Telegram khi có</label>
+      <label>nhắc lại sau</label><input type="number" value="${z.cooldown/60}" min="1" style="width:60px" oninput="ED.zones[${i}].cooldown=this.value*60"><label>phút</label></div>
+    <div class="row"><label>Chỉ báo từ</label><input type="time" value="${z.schedule.from||""}" onchange="ED.zones[${i}].schedule.from=this.value">
+      <label>đến</label><input type="time" value="${z.schedule.to||""}" onchange="ED.zones[${i}].schedule.to=this.value"></div>
+    <div class="muted">Để trống giờ = báo cả ngày.</div></div>`).join("");
+  const l = ED.lines.map((l,i)=>`<div class="item ${ED.sel==="l"+i?"sel":""}" onclick="ED.sel='l${i}';draw()">
+    <div class="row"><b>⟋</b><input type="text" value="${esc(l.name)}" oninput="ED.lines[${i}].name=this.value;draw()" style="flex:1">
+      <button class="b d" onclick="ED.lines.splice(${i},1);ED.sel=null;renderItems()">Xoá</button></div>
+    <div class="row">Đếm: ${objChecks("l",i,l.objects)}</div>
+    <div class="row"><button class="b" onclick="ED.lines[${i}].points.reverse();draw()">⇄ Đảo chiều vào/ra</button></div></div>`).join("");
+  $("#itemList").innerHTML = (z+l) || `<p class="muted">Chưa có vùng hay vạch. Dùng các nút phía trên hình để vẽ.</p>`;
+  draw();
+}
+async function saveGeometry(){
+  if (!ED.cam) return;
+  const names = [...ED.zones.map(z=>z.name), ...ED.lines.map(l=>l.name)];
+  if (new Set(names).size !== names.length) { alert("Tên vùng / vạch không được trùng nhau"); return; }
+  await api(`/api/cameras/${ED.cam}/geometry`, {method:"PUT", body:JSON.stringify({zones:ED.zones, lines:ED.lines})});
+  const cam = CFG.cameras.find(c=>c.id===ED.cam); cam.zones=structuredClone(ED.zones); cam.lines=structuredClone(ED.lines);
+  toast("Đã lưu – hệ thống áp dụng ngay");
+}
+
+// ---------- thống kê ----------
+async function loadStats(){
+  if (!$("#statDay").value) $("#statDay").value = new Date().toLocaleDateString("sv");
+  const s = await api("/api/stats?ngay="+$("#statDay").value);
+  const max = Math.max(1, ...s.hourly.map(h=>h.vao+h.ra));
+  $("#bars").innerHTML = s.hourly.map(h=>`<div title="${h.gio}h: ${h.vao} vào, ${h.ra} ra">
+    <span class="out" style="height:${h.ra/max*150}px"></span><span class="in" style="height:${h.vao/max*150}px"></span></div>`).join("");
+  const tin = s.hourly.reduce((a,h)=>a+h.vao,0), tout = s.hourly.reduce((a,h)=>a+h.ra,0);
+  $("#dayTotal").innerHTML = `Cả ngày: <b>${tin}</b> lượt vào, <b>${tout}</b> lượt ra.`;
+  const names = Object.fromEntries(CFG.cameras.map(c=>[c.id,c.name]));
+  $("#alertTable").innerHTML = "<tr><th>Thời gian</th><th>Camera</th><th>Vùng</th><th>Số lượng</th><th>Ảnh</th></tr>" +
+    (s.alerts.map(a=>`<tr><td>${esc(a.ts.replace("T"," "))}</td><td>${esc(names[a.camera]||a.camera)}</td><td>${esc(a.zone)}</td><td>${a.count}</td>
+      <td>${a.image?`<a href="/${esc(a.image)}" target="_blank">Xem</a>`:""}</td></tr>`).join("") || "<tr><td colspan=5 class=muted>Chưa có cảnh báo</td></tr>");
+}
+
+// ---------- cài đặt ----------
+async function saveSettings(){
+  await api("/api/settings",{method:"PUT",body:JSON.stringify({
+    telegram:{token:$("#tgToken").value, chat_ids:$("#tgIds").value},
+    ai:{confidence:$("#aiConf").value, fps:$("#aiFps").value, imgsz:$("#aiImgsz").value}})});
+  await loadConfig(); toast("Đã lưu cài đặt");
+}
+
+loadConfig().then(refreshLive);
+</script>
+</body>
+</html>
